@@ -1,5 +1,8 @@
 # Metal Detector item for FiveM
 
+## Frameworks
+Supports ESX, QBCore and QBX. Select the framework via `config.framework` in _sh_config.lua_ (`'esx'`, `'qbcore'` or `'qbx'`).
+
 ## Features
 * Can detect illegal items/weapons or both
 * Detect any weapon you decide in _sv_config.lua_
