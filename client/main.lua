@@ -1,8 +1,7 @@
--- If you are using ESX 1.8.5+ leave the script as it is, if lower, uncomment the lines 2, 21-26 and 191-193
---ESX = nil
 local metalDetector = 0xFDBADCED
 local isMetalDetectorActive = false
 
+-- Sounds
 local sounds = {
     good = {
         name = "Hack_Success",
@@ -18,20 +17,33 @@ local sounds = {
     }
 }
 
---local function setupESX()
---    while ESX == nil do
---	    TriggerEvent('esx:getSharedObject', function(obj) ESX = obj end)
---        Citizen.Wait(0)
---    end
---end
-
+-- Framework-unabhängige Notify-Funktion
 local function notifyClient(msg)
-    ESX.ShowNotification(msg)
+    if config.framework == 'esx' then
+        ESX.ShowNotification(msg)
+    elseif config.framework == 'qbcore' or config.framework == 'qbx' then
+        local core = config.framework == 'qbcore' and QBCore or QBX
+        core.Functions.Notify(msg, 'inform')
+    end
 end
 
+-- Framework-unabhängiger TriggerServerCallback
+local TriggerServerCallback
+if config.framework == 'esx' then
+    TriggerServerCallback = function(name, cb, ...)
+        ESX.TriggerServerCallback(name, cb, ...)
+    end
+elseif config.framework == 'qbcore' or config.framework == 'qbx' then
+    TriggerServerCallback = function(name, cb, ...)
+        local core = config.framework == 'qbcore' and QBCore or QBX
+        core.Functions.TriggerCallback(name, cb, ...)
+    end
+end
+
+-- Funktion zum Prüfen, ob ein Spieler sichtbar ist (Target-Validierung)
 local function isTargetPedValid(ped)
     local plyPed = PlayerPedId()
-    
+
     local plyCoords = GetEntityCoords(plyPed)
     local pedCoords = GetEntityCoords(ped)
 
@@ -61,7 +73,7 @@ function setupScaleform(scaleform)
 
     PushScaleformMovieFunction(scaleform, "CLEAR_ALL")
     PopScaleformMovieFunctionVoid()
-    
+
     PushScaleformMovieFunction(scaleform, "SET_CLEAR_SPACE")
     PushScaleformMovieFunctionParameterInt(200)
     PopScaleformMovieFunctionVoid()
@@ -92,12 +104,12 @@ function setupScaleform(scaleform)
 end
 
 local function markDetectedPed(targetPed)
-    Citizen.CreateThread(function() 
+    Citizen.CreateThread(function()
         local DETECTION_TIME = 3000 -- ms
 
         local isDetectionActive = true
 
-        SetTimeout(DETECTION_TIME, function() 
+        SetTimeout(DETECTION_TIME, function()
             isDetectionActive = false
         end)
 
@@ -105,9 +117,9 @@ local function markDetectedPed(targetPed)
             local targetCoords = GetEntityCoords(targetPed)
 
             targetCoords = targetCoords + vector3(0.0, 0.0, 1.1)
-            
+
             DrawMarker(0, targetCoords, vector3(0.0, 0.0, 0.0), vector3(0.0, 0.0, 0.0), vector3(0.3, 0.3, 0.2), 255, 150, 0, 100, false, true, 2, false, nil, nil, false)
-            
+
             Citizen.Wait(0)
         end
     end)
@@ -133,19 +145,20 @@ local function handleMetalDetectorUse()
 
         isUsingMetalDetector = GetSelectedPedWeapon(plyPed) == digiWeapon
 
-        if(IsPlayerFreeAiming(ply)) then    
+        if(IsPlayerFreeAiming(ply)) then
             DisplaySniperScopeThisFrame()
 
-            if(IsDisabledControlJustReleased(0, 24)) then    
+            if(IsDisabledControlJustReleased(0, 24)) then
                 local plyCoords = GetEntityCoords(plyPed)
-    
+
                 local isAimingAnyone, targetPed = GetEntityPlayerIsFreeAimingAt(ply)
-                
+
                 if(isAimingAnyone and isTargetPedValid(targetPed)) then
                     local targetPlayer = NetworkGetPlayerIndexFromPed(targetPed)
                     local targetPlayerId = GetPlayerServerId(targetPlayer)
-    
-                    ESX.TriggerServerCallback('metal_detector:checkIfPlayerGetsDetected', function(isTargetDetected)
+
+                    -- Framework-unabhängiger Server-Callback
+                    TriggerServerCallback('metal_detector:checkIfPlayerGetsDetected', function(isTargetDetected)
                         if(isTargetDetected) then
                             PlaySoundFromCoord(-1, sounds.bad.name, plyCoords, sounds.bad.dictionary, 0, 0, 0)
                             notifyClient(getLocalizedText('something_detected'))
@@ -175,7 +188,7 @@ local function activateMetalDetector()
     if(isMetalDetectorActive) then return end
 
     isMetalDetectorActive = true
-    
+
     local plyPed = PlayerPedId()
     local ply = PlayerId()
 
@@ -187,7 +200,3 @@ end
 
 RegisterNetEvent('metal_detector:activateDetector')
 AddEventHandler('metal_detector:activateDetector', activateMetalDetector)
-
---Citizen.CreateThread(function()
---    setupESX()
---end)
